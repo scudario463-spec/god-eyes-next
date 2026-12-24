@@ -1,10 +1,10 @@
 import {FaceLandmarker,HandLandmarker,PoseLandmarker,ObjectDetector,ImageSegmenter,FilesetResolver} from '@mediapipe/tasks-vision';
-let face,hand,pose,detector,segmenter,objectFailed=false,segmentFailed=false,tracks=[],nextTrack=1,lastTrackTime=0,objects=[];
+let face,hand,pose,detector,segmenter,modelRoot,objectFailed=false,segmentFailed=false,tracks=[],nextTrack=1,lastTrackTime=0,objects=[];
 const nose=[[168,6],[6,197],[197,195],[195,5],[5,4],[4,1],[1,19],[19,94],[94,2],[2,97],[97,98],[98,129],[129,49],[49,48],[48,64],[64,98],[2,326],[326,327],[327,294],[294,278],[278,358],[358,327]];
 const pairs=a=>a.map(([start,end])=>({start,end}));
 async function modelBytes(url,label){
  const response=await fetch(url,{cache:'no-store'});
- if(!response.ok)throw Error(label+' model request returned HTTP '+response.status);
+ if(!response.ok)throw Error(label+' model request returned HTTP '+response.status+' at '+url);
  const data=new Uint8Array(await response.arrayBuffer());
  if(data.length<8||String.fromCharCode(...data.slice(4,8))!=='TFL3')throw Error(label+' model URL did not return a TFLite model ('+data.length+' bytes)');
  return data;
@@ -12,6 +12,7 @@ async function modelBytes(url,label){
 self.onmessage=async({data:m})=>{
  try{
   if(m.type==='init'){
+   modelRoot=new URL('vision/models/',self.location.href).href;
    const files=await FilesetResolver.forVisionTasks(m.wasm);
    const options=name=>({baseOptions:{modelAssetPath:m.models+name},runningMode:'VIDEO'});
    pose=await PoseLandmarker.createFromOptions(files,{...options('pose_landmarker_lite.task'),numPoses:2,outputSegmentationMasks:false,minPoseDetectionConfidence:0.3,minPosePresenceConfidence:0.3,minTrackingConfidence:0.3});
@@ -24,11 +25,11 @@ self.onmessage=async({data:m})=>{
    try{
     const p=pose.detectForVideo(m.bitmap,m.time);
     if(m.segment&&!segmenter&&!segmentFailed){
-     try{segmenter=await ImageSegmenter.createFromOptions(await FilesetResolver.forVisionTasks(m.wasm),{baseOptions:{modelAssetBuffer:await modelBytes(m.models+'selfie_multiclass_256x256.tflite?version=multiclass256-v2','Person segmentation')},runningMode:'VIDEO',outputCategoryMask:true,outputConfidenceMasks:false});}
+     try{segmenter=await ImageSegmenter.createFromOptions(await FilesetResolver.forVisionTasks(m.wasm),{baseOptions:{modelAssetBuffer:await modelBytes(modelRoot+'selfie_multiclass_256x256.tflite?version=multiclass256-v3','Person segmentation')},runningMode:'VIDEO',outputCategoryMask:true,outputConfidenceMasks:false});}
      catch(e){segmentFailed=true;self.postMessage({type:'segment-error',message:String(e.message||e)});}
     }
     if(m.objects&&!detector&&!objectFailed){
-     try{detector=await ObjectDetector.createFromOptions(await FilesetResolver.forVisionTasks(m.wasm),{baseOptions:{modelAssetBuffer:await modelBytes(m.models+'ssd_mobilenet_v1_metadata2.tflite?version=ssdmeta2-v2','Object detector')},runningMode:'VIDEO',scoreThreshold:0.45,maxResults:8});}
+     try{detector=await ObjectDetector.createFromOptions(await FilesetResolver.forVisionTasks(m.wasm),{baseOptions:{modelAssetBuffer:await modelBytes(modelRoot+'ssd_mobilenet_v1_metadata2.tflite?version=ssdmeta2-v3','Object detector')},runningMode:'VIDEO',scoreThreshold:0.45,maxResults:8});}
      catch(e){objectFailed=true;self.postMessage({type:'object-error',message:String(e.message||e)});}
     }
     let mask=null;
