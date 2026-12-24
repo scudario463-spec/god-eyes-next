@@ -1,12 +1,12 @@
 import {LANDMARK_WORKER_URL} from './landmark-worker-url.js';
-import {drawLandmarks,jointAngles,drawWorld,faceOrientation} from './landmarks.js';
+import {adaptiveSmoothLandmark,drawLandmarks,jointAngles,drawWorld,faceOrientation} from './landmarks.js';
 
 export function startLandmarks(video,canvas,onStatus,showMesh,options={}){
  const worker=new Worker(new URL(LANDMARK_WORKER_URL,new URL(import.meta.env.BASE_URL,location.href)));
  const ctx=canvas.getContext('2d');
- const now=()=>performance.now(),cameraTicks=[],inferenceTicks=[];
+ const now=()=>performance.now(),cameraTicks=[],inferenceTicks=[],renderTicks=[];
  let active=true,ready=false,inFlight=false,connections,frameCallbackId=0,pollTimer=0,debugTimer=0;
- let frameCount=0,lastProcessedFrame=0,lastVideoTimestamp=null,lastProcessedTimestamp=null,lastInferenceTime=0;
+ let frameCount=0,lastProcessedFrame=0,lastVideoTimestamp=null,lastProcessedTimestamp=null,lastInferenceTime=0,lastWorkerMs=0,lastPipelineMs=0,lastRenderMs=0,droppedFrames=0,smoothingWeight=.36,inFlightAt=0,lastTaskTimings={};
  let workerStatus='initializing',poseStatus='waiting',segmentationStatus='waiting for first frame',segmentationUpdatedAt=null;
  const smooth=new Map();
  const base=new URL(import.meta.env.BASE_URL,location.href);
@@ -19,7 +19,10 @@ export function startLandmarks(video,canvas,onStatus,showMesh,options={}){
   options.onDebug?.({
    cameraFps:fps(cameraTicks),frameCount,videoTimestamp:lastVideoTimestamp,
    videoWidth:video.videoWidth,videoHeight:video.videoHeight,readyState:video.readyState,paused:video.paused,
-   inferenceFps:fps(inferenceTicks),lastProcessedFrame,lastProcessedTimestamp,
+   inferenceFps:fps(inferenceTicks),renderFps:fps(renderTicks),lastProcessedFrame,lastProcessedTimestamp,
+   inferenceLatencyMs:lastWorkerMs,pipelineLatencyMs:lastPipelineMs,renderMs:lastRenderMs,taskTimings:lastTaskTimings,
+   displayedFrameAgeMs:Number.isFinite(lastProcessedTimestamp)?Math.max(0,(video.currentTime-lastProcessedTimestamp)*1000):null,
+   droppedFrames,smoothingWeight,delegates:connections?.delegates||{},
    workerStatus:inFlight?'processing':workerStatus,poseStatus,segmentationStatus,segmentationUpdatedAt
   });
  }
@@ -29,11 +32,12 @@ export function startLandmarks(video,canvas,onStatus,showMesh,options={}){
   frameCount=Number.isFinite(presentedFrames)?presentedFrames:frameCount+1;
   lastVideoTimestamp=Number.isFinite(timestamp)?timestamp:video.currentTime;
   if(ready&&!inFlight&&video.readyState>=2&&!video.paused)processFrame(frameCount,lastVideoTimestamp);
+  else if(ready&&inFlight)droppedFrames++;
   emitDebug();
  }
  async function processFrame(sourceFrame,sourceTimestamp){
   if(!active||!ready||inFlight||video.readyState<2||video.paused)return;
-  inFlight=true;workerStatus='processing';
+  inFlight=true;inFlightAt=now();workerStatus='processing';
   try{
    const bitmap=await createImageBitmap(video);
    if(!active){bitmap.close();inFlight=false;return;}
@@ -69,8 +73,8 @@ export function startLandmarks(video,canvas,onStatus,showMesh,options={}){
    onStatus('Landmarks ready');startCameraMonitor();emitDebug();return;
   }
   if(m.type==='result'){
-   if(m.frameId&&m.frameId<=lastProcessedFrame){inFlight=false;workerStatus='ready';emitDebug();return;}
-   inFlight=false;workerStatus='ready';lastProcessedFrame=m.frameId??lastProcessedFrame+1;
+   if(m.frameId&&m.frameId<=lastProcessedFrame){inFlight=false;workerStatus='ready';droppedFrames++;emitDebug();return;}
+   lastPipelineMs=now()-inFlightAt;lastWorkerMs=m.ms??0;lastTaskTimings=m.timings||{};if(m.delegates)connections.delegates=m.delegates;inFlight=false;workerStatus='ready';lastProcessedFrame=m.frameId??lastProcessedFrame+1;
    lastProcessedTimestamp=m.mediaTime??null;lastInferenceTime=now();inferenceTicks.push(lastInferenceTime);
    poseStatus=m.poses?.length?`${m.poses.length} pose${m.poses.length===1?'':'s'} detected`:'no pose detected';
    if(m.segmentEnabled===false)segmentationStatus='off';
@@ -78,12 +82,18 @@ export function startLandmarks(video,canvas,onStatus,showMesh,options={}){
    else if(m.segmentFailed)segmentationStatus='error';
    else if(m.segmentEnabled)segmentationStatus='waiting for mask';
    if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){canvas.width=video.videoWidth;canvas.height=video.videoHeight;}
+   let smoothingTotal=0,smoothingCount=0;
    const poses=(m.poses||[]).map((points,i)=>{
     const id=m.ids?.[i]??i,old=smooth.get(id);
-    const filtered=old?points.map((p,j)=>({...p,x:old[j].x*.45+p.x*.55,y:old[j].y*.45+p.y*.55,z:(old[j].z??0)*.45+(p.z??0)*.55})):points.map(p=>({...p}));
+    const filtered=old?points.map((p,j)=>{
+     const result=adaptiveSmoothLandmark(old[j],p);smoothingTotal+=result.weight;smoothingCount++;return result.point;
+    }):points.map(p=>({...p}));
     smooth.set(id,filtered);return filtered;
    });
+   if(smoothingCount)smoothingWeight=smoothingTotal/smoothingCount;
+   const renderStarted=now();
    drawLandmarks(ctx,{...m,poses},connections,showMesh());options.air?.update(m,ctx);
+   lastRenderMs=now()-renderStarted;renderTicks.push(now());
    options.onResult?.({time:lastInferenceTime,pose:m.poses[0]||[],world:m.world[0]||[],center:m.centers?.[0]||null,trackId:m.ids?.[0]??null,hands:m.hands,handSides:m.handSides,detections:m.detections,angles:jointAngles(m.world[0]),face:m.faces[0]?faceOrientation(m.faces[0]):null});
    if(options.worldCanvas)drawWorld(options.worldCanvas,m.world[0],connections.pose,options.yaw?.()??0);
    onStatus(`${m.poses.length} people / ${m.faces.length} faces / ${m.hands.length} hands / ${m.detections.length} objects / ${Math.round(m.ms)} ms`);

@@ -10,7 +10,7 @@ function followTarget(center){
  const video=$('video'),canvas=$('overlay'),view=document.querySelector('.view');
  const locked=!!center&&Number.isFinite(center.x)&&Number.isFinite(center.y);
  const tx=locked?Math.max(0,Math.min(1,center.x)):.5,ty=locked?Math.max(0,Math.min(1,center.y)):.5;
- const amount=locked?.32:.12;followX+=(tx-followX)*amount;followY+=(ty-followY)*amount;
+ const movement=Math.hypot(tx-followX,ty-followY),amount=locked?Math.min(.86,.32+movement*2.8):.12;followX+=(tx-followX)*amount;followY+=(ty-followY)*amount;
  const zoom=locked?1.28:1,w=view.clientWidth,h=view.clientHeight,vw=video.videoWidth,vh=video.videoHeight;
  if(!vw||!vh)return locked;
  const fit=Math.min(w/vw,h/vh),rw=vw*fit,rh=vh*fit;
@@ -85,14 +85,17 @@ $('detect').onclick=()=>{
  },()=>$('mesh').checked,{
   segment:()=>$('segment').checked,objects:()=>$('objects').checked,onObjectError:m=>{$('objects').checked=false;log('Object detection disabled: '+m);},onSegmentError:m=>{$('segment').checked=false;log('Segmentation unavailable: '+m);},worldCanvas:world,yaw:()=>yaw,air:airInstance,
   onDebug:d=>{
-   const media=d.videoTimestamp===null?'—':`${d.videoTimestamp.toFixed(2)} s`,processed=d.lastProcessedTimestamp===null?'—':`${d.lastProcessedTimestamp.toFixed(2)} s`,segmented=d.segmentationUpdatedAt===null?'—':`${d.segmentationUpdatedAt.toFixed(2)} s`;
+   const media=d.videoTimestamp===null?'—':`${d.videoTimestamp.toFixed(2)} s`,processed=d.lastProcessedTimestamp===null?'—':`${d.lastProcessedTimestamp.toFixed(2)} s`,segmented=d.segmentationUpdatedAt===null?'—':`${d.segmentationUpdatedAt.toFixed(2)} s`,segAge=d.segmentationUpdatedAt===null?'—':`${Math.max(0,(d.videoTimestamp-d.segmentationUpdatedAt)*1000).toFixed(0)} ms`,age=d.displayedFrameAgeMs===null?'—':`${d.displayedFrameAgeMs.toFixed(0)} ms`,latency=`${d.inferenceLatencyMs.toFixed(0)} ms worker / ${d.pipelineLatencyMs.toFixed(0)} ms total`,delegates=Object.entries(d.delegates||{}).map(([name,delegate])=>`${name}:${delegate}`).join(' '),tasks=Object.entries(d.taskTimings||{}).map(([name,ms])=>`${name} ${ms.toFixed(0)}ms`).join(' · ');
    $('debug').textContent=[
     `Camera: ${d.cameraFps} FPS · frame ${d.frameCount} · video t=${media}`,
     `Video: ${d.videoWidth}×${d.videoHeight} · readyState ${d.readyState} · ${d.paused?'paused':'playing'}`,
-    `Inference: ${d.inferenceFps} FPS · processed frame ${d.lastProcessedFrame} · t=${processed}`,
-    `Worker: ${d.workerStatus}`,
+    `Inference: ${d.inferenceFps} FPS · ${latency} · processed frame ${d.lastProcessedFrame} · t=${processed}`,
+    `Task time: ${tasks||'waiting'}`,
+    `Render: ${d.renderFps} FPS · ${d.renderMs.toFixed(1)} ms · displayed frame age ${age}`,
+    `Dropped frames: ${d.droppedFrames} · smoothing new-frame weight α ${(d.smoothingWeight*100).toFixed(0)}% (adaptive 36–92%)`,
+    `Worker: ${d.workerStatus}${delegates?' · '+delegates:''}`,
     `Pose: ${d.poseStatus}`,
-    `Segmentation: ${d.segmentationStatus} · last update ${segmented}`
+    `Segmentation: ${d.segmentationStatus} · last update ${segmented} · mask age ${segAge}`
    ].join('\n');
   },
   onResult:r=>{

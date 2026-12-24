@@ -4,26 +4,30 @@ export function torsoPoints(p){
  const neck=mid(p[11],p[12]),hips=mid(p[23],p[24]);
  return [neck,mid(neck,hips,.3),mid(neck,hips,.65),hips];
 }
+let maskSurface,maskSurfaceContext,maskPixels,maskWidth=0,maskHeight=0;
+export function adaptiveSmoothLandmark(previous,current){
+ if(!previous)return {point:{...current},weight:1};
+ const speed=Math.hypot(current.x-previous.x,current.y-previous.y),confidence=current.visibility??.5;
+ const weight=Math.max(.36,Math.min(.92,.36+Math.min(1,speed/.075)*.52-(1-confidence)*.12));
+ return {point:{...current,x:previous.x*(1-weight)+current.x*weight,y:previous.y*(1-weight)+current.y*weight,z:(previous.z??0)*(1-weight)+(current.z??0)*weight},weight};
+}
 export function drawLandmarks(ctx,result,connections,showMesh=false) {
  const w=ctx.canvas.width,h=ctx.canvas.height;
  ctx.clearRect(0,0,w,h);
  if(result.mask){
   const {width,height,alpha,classes}=result.mask;
-  const small=new OffscreenCanvas(width,height),sc=small.getContext('2d'),img=sc.createImageData(width,height);
+  if(!maskSurface||maskWidth!==width||maskHeight!==height){maskSurface=new OffscreenCanvas(width,height);maskSurfaceContext=maskSurface.getContext('2d');maskPixels=maskSurfaceContext.createImageData(width,height);maskWidth=width;maskHeight=height;}
+  const img=maskPixels;img.data.fill(0);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
    const i=y*width+x,p=i*4,c=classes?.[i]??1;
    if(!alpha[i])continue;
    img.data[p]=c===1?76:c===3?86:27;
    img.data[p+1]=c===1?210:c===2?240:204;
    img.data[p+2]=c===3?255:209;
-   let edge=false;
-   for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
-    const nx=x+dx,ny=y+dy;
-    if(nx<0||ny<0||nx>=width||ny>=height||!alpha[ny*width+nx])edge=true;
-   }
+   const edge=x===0||y===0||x===width-1||y===height-1||!alpha[i-1]||!alpha[i+1]||!alpha[i-width]||!alpha[i+width];
    img.data[p+3]=edge?230:alpha[i];
   }
-  sc.putImageData(img,0,0);ctx.drawImage(small,0,0,w,h);
+  maskSurfaceContext.putImageData(img,0,0);ctx.drawImage(maskSurface,0,0,w,h);
  }
  function lines(points,edges,color,weight){
   ctx.strokeStyle=color;ctx.lineWidth=weight;ctx.beginPath();
