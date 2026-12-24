@@ -24,7 +24,7 @@ export function startLandmarks(video,canvas,onStatus,showMesh,options={}){
    }
    const poses=(m.poses||[]).map((points,i)=>{
     const id=m.ids?.[i]??i,old=smooth.get(id);
-    const filtered=old?points.map((p,j)=>({ ...p,x:old[j].x*.35+p.x*.65,y:old[j].y*.35+p.y*.65,z:(old[j].z??0)*.35+(p.z??0)*.65})):points.map(p=>({...p}));
+    const filtered=old?points.map((p,j)=>({ ...p,x:old[j].x*.45+p.x*.55,y:old[j].y*.45+p.y*.55,z:(old[j].z??0)*.45+(p.z??0)*.55})):points.map(p=>({...p}));
     smooth.set(id,filtered);return filtered;
    });
    drawLandmarks(ctx,{...m,poses},connections,showMesh());options.air?.update(m,ctx);

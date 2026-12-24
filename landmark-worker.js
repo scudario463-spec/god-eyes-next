@@ -15,7 +15,7 @@ self.onmessage=async({data:m})=>{
    modelRoot=new URL('vision/models/',self.location.href).href;
    const files=await FilesetResolver.forVisionTasks(m.wasm);
    const options=name=>({baseOptions:{modelAssetPath:m.models+name},runningMode:'VIDEO'});
-   pose=await PoseLandmarker.createFromOptions(files,{...options('pose_landmarker_lite.task'),numPoses:2,outputSegmentationMasks:false,minPoseDetectionConfidence:0.3,minPosePresenceConfidence:0.3,minTrackingConfidence:0.3});
+   pose=await PoseLandmarker.createFromOptions(files,{...options('pose_landmarker_lite.task'),numPoses:2,outputSegmentationMasks:false,minPoseDetectionConfidence:0.45,minPosePresenceConfidence:0.45,minTrackingConfidence:0.45});
    face=await FaceLandmarker.createFromOptions(files,{...options('face_landmarker.task'),numFaces:3});
    hand=await HandLandmarker.createFromOptions(files,{...options('hand_landmarker.task'),numHands:4});
    const f=FaceLandmarker;
@@ -63,9 +63,14 @@ self.onmessage=async({data:m})=>{
       detections=objects;
      }
      const now=performance.now(),dt=Math.max(0.01,(now-lastTrackTime)/1000);lastTrackTime=now;
-     const centers=(p.landmarks||[]).map(a=>({x:(a[23].x+a[24].x)/2,y:(a[23].y+a[24].y)/2}));
+     const centers=(p.landmarks||[]).map(a=>{
+      const anchors=[11,12,23,24].map(i=>a[i]).filter(q=>q&&(q.visibility??1)>.4);
+      const points=anchors.length?anchors:a.filter(q=>q&&(q.visibility??1)>.55);
+      const total=points.reduce((s,q)=>s+(q.visibility??1),0)||1;
+      return {x:points.reduce((s,q)=>s+q.x*(q.visibility??1),0)/total,y:points.reduce((s,q)=>s+q.y*(q.visibility??1),0)/total};
+     });
      const used=new Set(),ids=centers.map(c=>{
-      let best=-1,dist=.16;
+      let best=-1,dist=.3;
       tracks.forEach((old,i)=>{const d=Math.hypot(c.x-old.x,c.y-old.y);if(d<dist&&!used.has(i)){best=i;dist=d;}});
       if(best<0){const id=nextTrack++;tracks.push({id,x:c.x,y:c.y,vx:0,vy:0,seen:now});used.add(tracks.length-1);return id;}
       used.add(best);const old=tracks[best],vx=(c.x-old.x)/dt,vy=(c.y-old.y)/dt;

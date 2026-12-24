@@ -29,14 +29,14 @@ export function drawLandmarks(ctx,result,connections,showMesh=false) {
   ctx.strokeStyle=color;ctx.lineWidth=weight;ctx.beginPath();
   for(const {start,end} of edges){
    const a=points[start],b=points[end];if(!a||!b)continue;
-   if((a.visibility??1)<0.18||(b.visibility??1)<0.18)continue;
+   if((a.visibility??1)<0.45||(b.visibility??1)<0.45)continue;
    ctx.moveTo(a.x*w,a.y*h);ctx.lineTo(b.x*w,b.y*h);
   }
   ctx.stroke();
  }
  for(let pi=0;pi<result.poses.length;pi++){
   const p=result.poses[pi];
-  const visible=p.filter(a=>(a.visibility??1)>.18);
+  const visible=p.filter(a=>(a.visibility??1)>.45);
   if(visible.length>5){
    const xs=visible.map(a=>a.x*w),ys=visible.map(a=>a.y*h),pad=12;
    const x=Math.max(0,Math.min(...xs)-pad),y=Math.max(0,Math.min(...ys)-pad),right=Math.min(w,Math.max(...xs)+pad),bottom=Math.min(h,Math.max(...ys)+pad);
@@ -45,14 +45,16 @@ export function drawLandmarks(ctx,result,connections,showMesh=false) {
   lines(p,connections.pose,'rgba(35,220,206,.22)',12);
   lines(p,connections.pose,'#45f5de',2.5);
   const torso=torsoPoints(p);
-  if(torso.length && torso.every(a=>a.visibility>.18)){
+  if(torso.length && torso.every(a=>a.visibility>.45)){
    ctx.beginPath();ctx.moveTo(torso[0].x*w,torso[0].y*h);
    for(const a of torso.slice(1))ctx.lineTo(a.x*w,a.y*h);
    ctx.strokeStyle='#ff8bdc';ctx.lineWidth=3;ctx.stroke();
   }
-  const head=p[0];if(head){ctx.fillStyle='#a8faff';ctx.font='bold 14px sans-serif';ctx.fillText('P'+(result.ids?.[pi]??pi+1),head.x*w,head.y*h-12);}
+  const head=p[0];if(head&&(head.visibility??1)>.45){ctx.fillStyle='#a8faff';ctx.font='bold 14px sans-serif';ctx.fillText('LOCK / P'+(result.ids?.[pi]??pi+1),head.x*w,head.y*h-12);}
+  const shoulders=[p[11],p[12]].filter(a=>a&&(a.visibility??1)>.45);
+  if(shoulders.length===2){const x=(shoulders[0].x+shoulders[1].x)*.5*w,y=(shoulders[0].y+shoulders[1].y)*.5*h;ctx.strokeStyle='rgba(168,250,255,.9)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.moveTo(x-15,y);ctx.lineTo(x+15,y);ctx.moveTo(x,y-15);ctx.lineTo(x,y+15);ctx.stroke();}
   const pred=result.prediction?.[pi];if(pred){ctx.strokeStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.arc(pred.x*w,pred.y*h,7,0,Math.PI*2);ctx.stroke();}
-  for(const a of p){if((a.visibility??1)<0.18)continue;ctx.beginPath();ctx.arc(a.x*w,a.y*h,4,0,Math.PI*2);ctx.fillStyle='#ff8bdc';ctx.fill();}
+  for(const a of p){if((a.visibility??1)<0.45)continue;ctx.beginPath();ctx.arc(a.x*w,a.y*h,4,0,Math.PI*2);ctx.fillStyle='#ff8bdc';ctx.fill();}
  }
  if(!result.poses.length){
   ctx.fillStyle='#ffffff';ctx.font='bold 18px Segoe UI,sans-serif';ctx.fillText('NO BODY DETECTED · CENTER YOUR UPPER BODY',12,28);
