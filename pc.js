@@ -9,7 +9,9 @@ function fail(e){log(e.message);status('ERROR');}
 $('offer').onclick=async()=>{try{
  pc?.close(); running=false;
  pc=new RTCPeerConnection({iceServers:[]});
- pc.addTransceiver('video',{direction:'recvonly'});
+ const videoTransceiver=pc.addTransceiver('video',{direction:'recvonly'});
+ const vp8=RTCRtpReceiver.getCapabilities('video')?.codecs.filter(c=>c.mimeType.toLowerCase()==='video/vp8');
+ if(vp8?.length && videoTransceiver.setCodecPreferences)videoTransceiver.setCodecPreferences(vp8);
  pc.onconnectionstatechange=()=>{status(pc.connectionState.toUpperCase());log(pc.connectionState);};
  pc.ontrack=e=>{$('video').srcObject=e.streams[0]||new MediaStream([e.track]);$('empty').hidden=true;$('detect').disabled=false;log('Video track received');};
  await pc.setLocalDescription(await pc.createOffer());await gathered(pc);
@@ -17,12 +19,14 @@ $('offer').onclick=async()=>{try{
  const host=$('host').value.trim();
  if(host){const url=new URL(host);if(url.protocol!=='https:')throw Error('Use an HTTPS companion URL');url.hash=value;
  try {
- await QRCode.toCanvas($('qr'),url.href,{width:300,errorCorrectionLevel:'L'});log('Scan QR on phone');
+ await QRCode.toCanvas($('qr'),url.href,{width:420,errorCorrectionLevel:'L'});
+ $('qrhelp').textContent='Scan with the iPhone camera to open the pairing offer.';log('Scan QR on phone');
  } catch {
  await QRCode.toCanvas($('qr'),host,{width:300,errorCorrectionLevel:'L'});
+ $('qrhelp').textContent='This QR opens the phone page. Transfer the offer to the phone and paste it into Pairing offer.';
  log('Offer exceeds QR capacity. Scan the companion QR, then transfer and paste the offer into the phone page.');
  }}
- else log('Offer ready. Enter hosted companion URL to generate QR.');
+ else { $('qrhelp').textContent='Enter the hosted phone URL to generate a QR code.'; log('Offer ready. Enter hosted companion URL to generate QR.'); }
  status('PAIRING');
 }catch(e){fail(e);}};
 $('connect').onclick=async()=>{try{if(!pc)throw Error('Create offer first');await pc.setRemoteDescription(await unpack($('answer').value));log('Answer applied');}catch(e){fail(e);}};
