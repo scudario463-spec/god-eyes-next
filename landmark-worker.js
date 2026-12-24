@@ -81,7 +81,7 @@ self.onmessage=async({data:m})=>{
      });
      tracks=tracks.filter(x=>now-x.seen<1200);
      const prediction=centers.map((c,i)=>{if(!c)return null;const tr=tracks.find(t=>t.id===ids[i]);return {x:Math.max(0,Math.min(1,c.x+(tr?.vx||0)*.22)),y:Math.max(0,Math.min(1,c.y+(tr?.vy||0)*.22))};});
-     self.postMessage({type:'result',faces,hands,handSides,detections,poses:p.landmarks,world:p.worldLandmarks,ids,centers,prediction,mask,ms:performance.now()-t},mask?[mask.alpha.buffer]:[]);
+     self.postMessage({type:'result',frameId:m.frameId,mediaTime:m.mediaTime,segmentEnabled:m.segment,segmentFailed,faces,hands,handSides,detections,poses:p.landmarks,world:p.worldLandmarks,ids,centers,prediction,mask,ms:performance.now()-t},mask?[mask.alpha.buffer]:[]);
     }finally{p.close();}
    }finally{m.bitmap.close();}
   }

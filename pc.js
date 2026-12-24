@@ -41,13 +41,13 @@ $('offer').onclick=async()=>{try{
  pc?.close(); stopLandmarks?.(); stopLandmarks=null;
  $('video').pause();$('video').srcObject=null;$('empty').hidden=false;$('detect').disabled=true;$('detect').textContent='Start landmarks';
  recording=false;$('record').disabled=true;$('record').textContent='Record motion';$('save').disabled=true;
- $('answer').value='';$('log').textContent='';$('metrics').textContent='Waiting for camera';$('angles').textContent='Joint angles unavailable';
+ $('answer').value='';$('log').textContent='';$('metrics').textContent='Waiting for camera';$('angles').textContent='Joint angles unavailable';$('debug').textContent='Waiting for camera stream';
  pc=new RTCPeerConnection({iceServers:[]});
  const videoTransceiver=pc.addTransceiver('video',{direction:'recvonly'});
  const vp8=RTCRtpReceiver.getCapabilities('video')?.codecs.filter(c=>c.mimeType.toLowerCase()==='video/vp8');
  if(vp8?.length && videoTransceiver.setCodecPreferences)videoTransceiver.setCodecPreferences(vp8);
  pc.onconnectionstatechange=()=>{status(pc.connectionState.toUpperCase());log(pc.connectionState);};
- pc.ontrack=e=>{$('video').srcObject=e.streams[0]||new MediaStream([e.track]);$('video').play().catch(()=>{});$('empty').hidden=true;$('detect').disabled=false;log('Video track received');};
+ pc.ontrack=e=>{$('video').srcObject=e.streams[0]||new MediaStream([e.track]);$('video').play().catch(()=>{});$('empty').hidden=true;$('detect').disabled=false;$('debug').textContent='Video track attached · waiting for landmark worker';log('Video track received');};
  await pc.setLocalDescription(await pc.createOffer());await gathered(pc);
  const value=await pack(pc.localDescription);$('out').value=value;
  const host=$('host').value.trim();
@@ -84,6 +84,17 @@ $('detect').onclick=()=>{
   }
  },()=>$('mesh').checked,{
   segment:()=>$('segment').checked,objects:()=>$('objects').checked,onObjectError:m=>{$('objects').checked=false;log('Object detection disabled: '+m);},onSegmentError:m=>{$('segment').checked=false;log('Segmentation unavailable: '+m);},worldCanvas:world,yaw:()=>yaw,air:airInstance,
+  onDebug:d=>{
+   const media=d.videoTimestamp===null?'—':`${d.videoTimestamp.toFixed(2)} s`,processed=d.lastProcessedTimestamp===null?'—':`${d.lastProcessedTimestamp.toFixed(2)} s`,segmented=d.segmentationUpdatedAt===null?'—':`${d.segmentationUpdatedAt.toFixed(2)} s`;
+   $('debug').textContent=[
+    `Camera: ${d.cameraFps} FPS · frame ${d.frameCount} · video t=${media}`,
+    `Video: ${d.videoWidth}×${d.videoHeight} · readyState ${d.readyState} · ${d.paused?'paused':'playing'}`,
+    `Inference: ${d.inferenceFps} FPS · processed frame ${d.lastProcessedFrame} · t=${processed}`,
+    `Worker: ${d.workerStatus}`,
+    `Pose: ${d.poseStatus}`,
+    `Segmentation: ${d.segmentationStatus} · last update ${segmented}`
+   ].join('\n');
+  },
   onResult:r=>{
    const a=Object.entries(r.angles).map(([n,v])=>n+' '+v+'°').join(' / ');
    const pose=r.pose||[],locked=followTarget(r.center),fps=lastResultTime?Math.round(1000/(r.time-lastResultTime)):0;lastResultTime=r.time;
