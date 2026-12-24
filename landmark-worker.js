@@ -21,7 +21,7 @@ self.onmessage=async({data:m})=>{
    const f=FaceLandmarker;
    self.postMessage({type:'ready',face:[...f.FACE_LANDMARKS_FACE_OVAL,...f.FACE_LANDMARKS_LEFT_EYE,...f.FACE_LANDMARKS_RIGHT_EYE,...f.FACE_LANDMARKS_LEFT_EYEBROW,...f.FACE_LANDMARKS_RIGHT_EYEBROW,...f.FACE_LANDMARKS_LIPS,...pairs(nose)],mesh:f.FACE_LANDMARKS_TESSELATION,hands:HandLandmarker.HAND_CONNECTIONS,pose:PoseLandmarker.POSE_CONNECTIONS});
   }else if(m.type==='frame'){
-   const t=performance.now();
+   const t=performance.now(),now=performance.now();
    try{
     const p=pose.detectForVideo(m.bitmap,m.time);
     if(m.segment&&!segmenter&&!segmentFailed){
@@ -62,7 +62,7 @@ self.onmessage=async({data:m})=>{
       objects=[...nowObj,...previous.filter(o=>!seenObjects.has(o.id)&&now-o.seen<700).map(o=>({...o,x:o.x+o.vx*.1,y:o.y+o.vy*.1,score:o.score*.9}))];
       detections=objects;
      }
-     const now=performance.now(),dt=Math.max(0.01,(now-lastTrackTime)/1000);lastTrackTime=now;
+     const dt=Math.max(0.01,(now-lastTrackTime)/1000);lastTrackTime=now;
      const centers=(p.landmarks||[]).map(a=>{
       const anchors=[11,12,23,24].map(i=>a[i]).filter(q=>q&&(q.visibility??1)>.4);
       const points=anchors.length?anchors:a.filter(q=>q&&(q.visibility??1)>.55);
