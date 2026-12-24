@@ -3,13 +3,17 @@ import {drawLandmarks,jointAngles,drawWorld,faceOrientation} from './landmarks.j
 export function startLandmarks(video,canvas,onStatus,showMesh,options={}){
  const worker=new Worker(new URL(LANDMARK_WORKER_URL,new URL(import.meta.env.BASE_URL,location.href)));
  const ctx=canvas.getContext('2d');
- let active=true,ready=false,connections,timer,lastTime=-1;const smooth=new Map();
+ let active=true,ready=false,connections,timer;const smooth=new Map();
+ function scheduleFrame(){
+  if(!active)return;
+  if(typeof video.requestVideoFrameCallback==='function'&&!video.paused&&video.readyState>=2)video.requestVideoFrameCallback(()=>frame());
+  else timer=setTimeout(frame,100);
+ }
  const base=new URL(import.meta.env.BASE_URL,location.href);
  async function frame(){
   if(!active||!ready)return;
   try{
-   if(video.readyState<2||video.currentTime===lastTime){timer=setTimeout(frame,100);return;}
-   lastTime=video.currentTime;
+   if(video.readyState<2||video.paused){timer=setTimeout(frame,100);return;}
    const bitmap=await createImageBitmap(video);
    if(!active){bitmap.close();return;}
    worker.postMessage({type:'frame',bitmap,time:performance.now(),segment:options.segment?.()??true,objects:options.objects?.()??false},[bitmap]);
@@ -31,7 +35,7 @@ export function startLandmarks(video,canvas,onStatus,showMesh,options={}){
    options.onResult?.({time:performance.now(),pose:m.poses[0]||[],world:m.world[0]||[],hands:m.hands,handSides:m.handSides,detections:m.detections,angles:jointAngles(m.world[0]),face:m.faces[0]?faceOrientation(m.faces[0]):null});
    if(options.worldCanvas)drawWorld(options.worldCanvas,m.world[0],connections.pose,options.yaw?.()??0);
    onStatus(m.poses.length+' people / '+m.faces.length+' faces / '+m.hands.length+' hands / '+m.detections.length+' objects / '+Math.round(m.ms)+' ms');
-   timer=setTimeout(frame,Math.max(30,150-m.ms));
+   scheduleFrame();
   }
   if(m.type==='object-error'){options.onObjectError?.(m.message);onStatus('Pose and hands active · object detector unavailable');}
   if(m.type==='segment-error'){options.onSegmentError?.(m.message);onStatus('Pose and hands active · segmentation unavailable');}

@@ -34,7 +34,7 @@ $('offer').onclick=async()=>{try{
  const vp8=RTCRtpReceiver.getCapabilities('video')?.codecs.filter(c=>c.mimeType.toLowerCase()==='video/vp8');
  if(vp8?.length && videoTransceiver.setCodecPreferences)videoTransceiver.setCodecPreferences(vp8);
  pc.onconnectionstatechange=()=>{status(pc.connectionState.toUpperCase());log(pc.connectionState);};
- pc.ontrack=e=>{$('video').srcObject=e.streams[0]||new MediaStream([e.track]);$('empty').hidden=true;$('detect').disabled=false;log('Video track received');};
+ pc.ontrack=e=>{$('video').srcObject=e.streams[0]||new MediaStream([e.track]);$('video').play().catch(()=>{});$('empty').hidden=true;$('detect').disabled=false;log('Video track received');};
  await pc.setLocalDescription(await pc.createOffer());await gathered(pc);
  const value=await pack(pc.localDescription);$('out').value=value;
  const host=$('host').value.trim();
