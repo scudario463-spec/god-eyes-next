@@ -26,6 +26,9 @@ function status(s){$('status').textContent='● '+s;}
 function fail(e){log(e.message);status('ERROR');}
 $('offer').onclick=async()=>{try{
  pc?.close(); stopLandmarks?.(); stopLandmarks=null;
+ $('video').pause();$('video').srcObject=null;$('empty').hidden=false;$('detect').disabled=true;$('detect').textContent='Start landmarks';
+ recording=false;$('record').disabled=true;$('record').textContent='Record motion';$('save').disabled=true;
+ $('answer').value='';$('log').textContent='';$('metrics').textContent='Waiting for camera';$('angles').textContent='Joint angles unavailable';
  pc=new RTCPeerConnection({iceServers:[]});
  const videoTransceiver=pc.addTransceiver('video',{direction:'recvonly'});
  const vp8=RTCRtpReceiver.getCapabilities('video')?.codecs.filter(c=>c.mimeType.toLowerCase()==='video/vp8');

@@ -24,11 +24,11 @@ self.onmessage=async({data:m})=>{
    try{
     const p=pose.detectForVideo(m.bitmap,m.time);
     if(m.segment&&!segmenter&&!segmentFailed){
-     try{segmenter=await ImageSegmenter.createFromOptions(await FilesetResolver.forVisionTasks(m.wasm),{baseOptions:{modelAssetBuffer:await modelBytes(m.models+'selfie_multiclass_256x256.tflite?version=multiclass256-v1','Person segmentation')},runningMode:'VIDEO',outputCategoryMask:true,outputConfidenceMasks:false});}
+     try{segmenter=await ImageSegmenter.createFromOptions(await FilesetResolver.forVisionTasks(m.wasm),{baseOptions:{modelAssetBuffer:await modelBytes(m.models+'selfie_multiclass_256x256.tflite?version=multiclass256-v2','Person segmentation')},runningMode:'VIDEO',outputCategoryMask:true,outputConfidenceMasks:false});}
      catch(e){segmentFailed=true;self.postMessage({type:'segment-error',message:String(e.message||e)});}
     }
     if(m.objects&&!detector&&!objectFailed){
-     try{detector=await ObjectDetector.createFromOptions(await FilesetResolver.forVisionTasks(m.wasm),{baseOptions:{modelAssetBuffer:await modelBytes(m.models+'ssd_mobilenet_v1_metadata2.tflite?version=ssdmeta2-v1','Object detector')},runningMode:'VIDEO',scoreThreshold:0.45,maxResults:8});}
+     try{detector=await ObjectDetector.createFromOptions(await FilesetResolver.forVisionTasks(m.wasm),{baseOptions:{modelAssetBuffer:await modelBytes(m.models+'ssd_mobilenet_v1_metadata2.tflite?version=ssdmeta2-v2','Object detector')},runningMode:'VIDEO',scoreThreshold:0.45,maxResults:8});}
      catch(e){objectFailed=true;self.postMessage({type:'object-error',message:String(e.message||e)});}
     }
     let mask=null;
