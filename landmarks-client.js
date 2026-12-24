@@ -32,7 +32,7 @@ export function startLandmarks(video,canvas,onStatus,showMesh,options={}){
     smooth.set(id,filtered);return filtered;
    });
    drawLandmarks(ctx,{...m,poses},connections,showMesh());options.air?.update(m,ctx);
-   options.onResult?.({time:performance.now(),pose:m.poses[0]||[],world:m.world[0]||[],hands:m.hands,handSides:m.handSides,detections:m.detections,angles:jointAngles(m.world[0]),face:m.faces[0]?faceOrientation(m.faces[0]):null});
+   options.onResult?.({time:performance.now(),pose:m.poses[0]||[],world:m.world[0]||[],center:m.centers?.[0]||null,trackId:m.ids?.[0]??null,hands:m.hands,handSides:m.handSides,detections:m.detections,angles:jointAngles(m.world[0]),face:m.faces[0]?faceOrientation(m.faces[0]):null});
    if(options.worldCanvas)drawWorld(options.worldCanvas,m.world[0],connections.pose,options.yaw?.()??0);
    onStatus(m.poses.length+' people / '+m.faces.length+' faces / '+m.hands.length+' hands / '+m.detections.length+' objects / '+Math.round(m.ms)+' ms');
    scheduleFrame();

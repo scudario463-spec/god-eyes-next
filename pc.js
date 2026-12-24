@@ -4,8 +4,21 @@ import {startLandmarks} from './landmarks-client.js';
 import {attachAirUI} from './air-ui.js';
 import {pack,unpack,gathered} from './pairing.js';
 const $=id=>document.getElementById(id);
-let pc, stopLandmarks, airInstance, yaw=0, recording=false, frames=[], recordStart=0;
+let pc, stopLandmarks, airInstance, yaw=0, recording=false, frames=[], recordStart=0,followX=.5,followY=.5,lastResultTime=0;
 const world=$('world');
+function followTarget(center){
+ const video=$('video'),canvas=$('overlay'),view=document.querySelector('.view');
+ const locked=!!center&&Number.isFinite(center.x)&&Number.isFinite(center.y);
+ const tx=locked?Math.max(0,Math.min(1,center.x)):.5,ty=locked?Math.max(0,Math.min(1,center.y)):.5;
+ const amount=locked?.32:.12;followX+=(tx-followX)*amount;followY+=(ty-followY)*amount;
+ const zoom=locked?1.28:1,w=view.clientWidth,h=view.clientHeight,vw=video.videoWidth,vh=video.videoHeight;
+ if(!vw||!vh)return locked;
+ const fit=Math.min(w/vw,h/vh),rw=vw*fit,rh=vh*fit;
+ const dx=(w/2-(w-rw)/2-followX*rw)*zoom,dy=(h/2-(h-rh)/2-followY*rh)*zoom;
+ const transform=`translate3d(${dx}px,${dy}px,0) scale(${zoom})`;
+ video.style.transform=transform;canvas.style.transform=transform;
+ return locked;
+}
 let dragX=null;
 world.onpointerdown=e=>{dragX=e.clientX;world.setPointerCapture(e.pointerId);};
 world.onpointermove=e=>{if(dragX!==null){yaw+=(e.clientX-dragX)*0.015;dragX=e.clientX;}};
@@ -73,9 +86,9 @@ $('detect').onclick=()=>{
   segment:()=>$('segment').checked,objects:()=>$('objects').checked,onObjectError:m=>{$('objects').checked=false;log('Object detection disabled: '+m);},onSegmentError:m=>{$('segment').checked=false;log('Segmentation unavailable: '+m);},worldCanvas:world,yaw:()=>yaw,air:airInstance,
   onResult:r=>{
    const a=Object.entries(r.angles).map(([n,v])=>n+' '+v+'°').join(' / ');
-   const pose=r.pose||[];
+   const pose=r.pose||[],locked=followTarget(r.center),fps=lastResultTime?Math.round(1000/(r.time-lastResultTime)):0;lastResultTime=r.time;
    const lower=[pose[27],pose[28]].filter(Boolean).some(p=>(p.visibility??0)>.35);
-   $('metrics').textContent=s+' / '+(r.handSides||[]).join(', ')+(pose.length&&!lower?' · lower body out of frame, step back':'');
+   $('metrics').textContent=s+' / '+(r.handSides||[]).join(', ')+(pose.length&&!lower?' · lower body out of frame, step back':'')+(locked?` · FOLLOW LOCK P${r.trackId??1} · ${fps} FPS`:' · searching for pose');
    $('angles').textContent=(r.face?'Head yaw '+r.face.yaw+'° / eye direction '+r.face.gaze+' / ':'')+(a||'Joint angles unavailable');
    $('record').disabled=false;
    if(recording && r.world.length){

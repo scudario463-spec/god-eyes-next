@@ -66,10 +66,12 @@ self.onmessage=async({data:m})=>{
      const centers=(p.landmarks||[]).map(a=>{
       const anchors=[11,12,23,24].map(i=>a[i]).filter(q=>q&&(q.visibility??1)>.4);
       const points=anchors.length?anchors:a.filter(q=>q&&(q.visibility??1)>.55);
+      if(!points.length)return null;
       const total=points.reduce((s,q)=>s+(q.visibility??1),0)||1;
       return {x:points.reduce((s,q)=>s+q.x*(q.visibility??1),0)/total,y:points.reduce((s,q)=>s+q.y*(q.visibility??1),0)/total};
      });
      const used=new Set(),ids=centers.map(c=>{
+      if(!c)return null;
       let best=-1,dist=.3;
       tracks.forEach((old,i)=>{const d=Math.hypot(c.x-old.x,c.y-old.y);if(d<dist&&!used.has(i)){best=i;dist=d;}});
       if(best<0){const id=nextTrack++;tracks.push({id,x:c.x,y:c.y,vx:0,vy:0,seen:now});used.add(tracks.length-1);return id;}
@@ -78,8 +80,8 @@ self.onmessage=async({data:m})=>{
       return old.id;
      });
      tracks=tracks.filter(x=>now-x.seen<1200);
-     const prediction=centers.map((c,i)=>{const tr=tracks.find(t=>t.id===ids[i]);return {x:Math.max(0,Math.min(1,c.x+(tr?.vx||0)*.22)),y:Math.max(0,Math.min(1,c.y+(tr?.vy||0)*.22))};});
-     self.postMessage({type:'result',faces,hands,handSides,detections,poses:p.landmarks,world:p.worldLandmarks,ids,prediction,mask,ms:performance.now()-t},mask?[mask.alpha.buffer]:[]);
+     const prediction=centers.map((c,i)=>{if(!c)return null;const tr=tracks.find(t=>t.id===ids[i]);return {x:Math.max(0,Math.min(1,c.x+(tr?.vx||0)*.22)),y:Math.max(0,Math.min(1,c.y+(tr?.vy||0)*.22))};});
+     self.postMessage({type:'result',faces,hands,handSides,detections,poses:p.landmarks,world:p.worldLandmarks,ids,centers,prediction,mask,ms:performance.now()-t},mask?[mask.alpha.buffer]:[]);
     }finally{p.close();}
    }finally{m.bitmap.close();}
   }
