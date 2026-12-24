@@ -1,13 +1,31 @@
 import './style.css';
 import QRCode from 'qrcode';
+import {startLandmarks} from './landmarks-client.js';
+import {attachAirUI} from './air-ui.js';
 import {pack,unpack,gathered} from './pairing.js';
 const $=id=>document.getElementById(id);
-let pc, model, running=false;
+let pc, stopLandmarks, airInstance, yaw=0, recording=false, frames=[], recordStart=0;
+const world=$('world');
+let dragX=null;
+world.onpointerdown=e=>{dragX=e.clientX;world.setPointerCapture(e.pointerId);};
+world.onpointermove=e=>{if(dragX!==null){yaw+=(e.clientX-dragX)*0.015;dragX=e.clientX;}};
+world.onpointerup=world.onpointercancel=()=>{dragX=null;};
+$('record').onclick=()=>{
+ recording=!recording;
+ if(recording){frames=[];recordStart=performance.now();}
+ $('record').textContent=recording?'Stop recording':'Record motion';
+ $('save').disabled=recording||!frames.length;
+};
+$('save').onclick=()=>{
+ const blob=new Blob([JSON.stringify({format:'god-eyes-motion-v1',units:'meters',frames})],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='god-eyes-motion.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
 function log(s){$('log').textContent=s+'\n'+$('log').textContent;}
 function status(s){$('status').textContent='● '+s;}
 function fail(e){log(e.message);status('ERROR');}
 $('offer').onclick=async()=>{try{
- pc?.close(); running=false;
+ pc?.close(); stopLandmarks?.(); stopLandmarks=null;
  pc=new RTCPeerConnection({iceServers:[]});
  const videoTransceiver=pc.addTransceiver('video',{direction:'recvonly'});
  const vp8=RTCRtpReceiver.getCapabilities('video')?.codecs.filter(c=>c.mimeType.toLowerCase()==='video/vp8');
@@ -29,17 +47,43 @@ $('offer').onclick=async()=>{try{
  else { $('qrhelp').textContent='Enter the hosted phone URL to generate a QR code.'; log('Offer ready. Enter hosted companion URL to generate QR.'); }
  status('PAIRING');
 }catch(e){fail(e);}};
-$('connect').onclick=async()=>{try{if(!pc)throw Error('Create offer first');await pc.setRemoteDescription(await unpack($('answer').value));log('Answer applied');}catch(e){fail(e);}};
-$('detect').onclick=async()=>{if(running){running=false;return;}try{
- $('detect').disabled=true;log('Loading detection model');
- const tf=await import('@tensorflow/tfjs');await tf.setBackend('webgl');await tf.ready();
- const coco=await import('@tensorflow-models/coco-ssd');model ||= await coco.load({base:'lite_mobilenet_v2'});
- running=true;$('detect').textContent='Stop detection';$('detect').disabled=false;
- const video=$('video'),canvas=$('overlay'),ctx=canvas.getContext('2d');
- while(running){if(video.readyState>=2){const t=performance.now();const results=await model.detect(video);canvas.width=video.videoWidth;canvas.height=video.videoHeight;
- ctx.lineWidth=3;ctx.font='18px sans-serif';ctx.strokeStyle='#49f5dd';ctx.fillStyle='#49f5dd';
- for(const r of results){const [x,y,w,h]=r.bbox;ctx.strokeRect(x,y,w,h);ctx.fillText(r.class+' '+Math.round(r.score*100)+'%',x,Math.max(20,y));}
- $('metrics').textContent=results.length+' objects / '+Math.round(performance.now()-t)+' ms / '+tf.getBackend();}
- await new Promise(r=>setTimeout(r,120));}
- $('detect').textContent='Start detection';
-}catch(e){running=false;$('detect').disabled=false;$('detect').textContent='Start detection';fail(e);}};
+$('connect').onclick=async()=>{try{
+ if(!pc)throw Error('Create a pairing offer first');
+ if(pc.signalingState==='stable'&&pc.remoteDescription){log('Answer already applied. Create a new offer only when pairing again.');return;}
+ if(pc.signalingState!=='have-local-offer')throw Error('Create a pairing offer before applying the phone answer.');
+ const answer=await unpack($('answer').value);
+ if(answer.type!=='answer')throw Error('The pasted phone data is not an answer.');
+ await pc.setRemoteDescription(answer);log('Answer applied');
+ }catch(e){fail(e);}};
+
+$('detect').onclick=()=>{
+ if(stopLandmarks){stopLandmarks();stopLandmarks=null;recording=false;$('record').disabled=true;$('record').textContent='Record motion';$('save').disabled=!frames.length;$('detect').textContent='Start landmarks';return;}
+ const video=$('video');
+ airInstance=attachAirUI(document.querySelector('.view'),$('overlay'),(name,count)=>{$('shapeStatus').textContent=name.startsWith('Draw mode')||name.includes('cleared')||name==='Cleared'?name:count?name+' recognized · '+count+' shapes':'Draw mode off · hold right thumb and index together for about a second';});
+ $('metrics').textContent='Loading face and hand models';
+ stopLandmarks=startLandmarks(video,$('overlay'),s=>{
+  $('metrics').textContent=s;
+  if(s.startsWith('Landmark error:')||s.startsWith('Worker error:')){
+   stopLandmarks=null;$('detect').textContent='Start landmarks';log(s);
+  }
+ },()=>$('mesh').checked,{
+  segment:()=>$('segment').checked,objects:()=>$('objects').checked,onObjectError:m=>{$('objects').checked=false;log('Object detection disabled: '+m);},onSegmentError:m=>{$('segment').checked=false;log('Segmentation unavailable: '+m);},worldCanvas:world,yaw:()=>yaw,air:airInstance,
+  onResult:r=>{
+   const a=Object.entries(r.angles).map(([n,v])=>n+' '+v+'°').join(' / ');
+   const pose=r.pose||[];
+   const lower=[pose[27],pose[28]].filter(Boolean).some(p=>(p.visibility??0)>.35);
+   $('metrics').textContent=s+' / '+(r.handSides||[]).join(', ')+(pose.length&&!lower?' · lower body out of frame, step back':'');
+   $('angles').textContent=(r.face?'Head yaw '+r.face.yaw+'° / eye direction '+r.face.gaze+' / ':'')+(a||'Joint angles unavailable');
+   $('record').disabled=false;
+   if(recording && r.world.length){
+    frames.push({timeMs:Math.round(r.time-recordStart),world:r.world,pose:r.pose,hands:r.hands});
+    if(frames.length>=1800){recording=false;$('record').textContent='Record motion';$('save').disabled=false;}
+   }
+  }
+ });
+ $('detect').textContent='Stop landmarks';
+};
+
+$('clearShapes').onclick=()=>airInstance?.clear();
+$('armDraw').onclick=()=>airInstance?.toggle();
+

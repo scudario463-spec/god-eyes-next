@@ -6,16 +6,20 @@
   "scripts": {
     "test": "node --test",
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build"
+    "build": "vite build",
+    "predev": "node scripts/build-worker.mjs",
+    "prebuild": "node scripts/build-worker.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@tensorflow-models/coco-ssd": "^2.2.3",
-    "@tensorflow/tfjs": "^4.22.0",
+    "@mediapipe/tasks-vision": "^1.5.0",
     "qrcode": "^1.5.4",
     "vite": "^8.4.5"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

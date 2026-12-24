@@ -1,0 +1,45 @@
+import {LANDMARK_WORKER_URL} from './landmark-worker-url.js';
+import {drawLandmarks,jointAngles,drawWorld,faceOrientation} from './landmarks.js';
+export function startLandmarks(video,canvas,onStatus,showMesh,options={}){
+ const worker=new Worker(new URL(LANDMARK_WORKER_URL,new URL(import.meta.env.BASE_URL,location.href)));
+ const ctx=canvas.getContext('2d');
+ let active=true,ready=false,connections,timer,lastTime=-1;const smooth=new Map();
+ const base=new URL(import.meta.env.BASE_URL,location.href);
+ async function frame(){
+  if(!active||!ready)return;
+  try{
+   if(video.readyState<2||video.currentTime===lastTime){timer=setTimeout(frame,100);return;}
+   lastTime=video.currentTime;
+   const bitmap=await createImageBitmap(video);
+   if(!active){bitmap.close();return;}
+   worker.postMessage({type:'frame',bitmap,time:performance.now(),segment:options.segment?.()??true,objects:options.objects?.()??false},[bitmap]);
+  }catch(e){onStatus('Frame error: '+e.message);timer=setTimeout(frame,300);}
+ }
+ worker.onmessage=({data:m})=>{
+  if(!active)return;
+  if(m.type==='ready'){connections=m;ready=true;onStatus('Landmarks ready');frame();}
+  if(m.type==='result'){
+   if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){
+    canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+   }
+   const poses=(m.poses||[]).map((points,i)=>{
+    const id=m.ids?.[i]??i,old=smooth.get(id);
+    const filtered=old?points.map((p,j)=>({ ...p,x:old[j].x*.35+p.x*.65,y:old[j].y*.35+p.y*.65,z:(old[j].z??0)*.35+(p.z??0)*.65})):points.map(p=>({...p}));
+    smooth.set(id,filtered);return filtered;
+   });
+   drawLandmarks(ctx,{...m,poses},connections,showMesh());options.air?.update(m,ctx);
+   options.onResult?.({time:performance.now(),pose:m.poses[0]||[],world:m.world[0]||[],hands:m.hands,handSides:m.handSides,detections:m.detections,angles:jointAngles(m.world[0]),face:m.faces[0]?faceOrientation(m.faces[0]):null});
+   if(options.worldCanvas)drawWorld(options.worldCanvas,m.world[0],connections.pose,options.yaw?.()??0);
+   onStatus(m.poses.length+' people / '+m.faces.length+' faces / '+m.hands.length+' hands / '+m.detections.length+' objects / '+Math.round(m.ms)+' ms');
+   timer=setTimeout(frame,Math.max(30,150-m.ms));
+  }
+  if(m.type==='object-error'){options.onObjectError?.(m.message);onStatus('Pose and hands active · object detector unavailable');}
+  if(m.type==='segment-error'){options.onSegmentError?.(m.message);onStatus('Pose and hands active · segmentation unavailable');}
+  if(m.type==='error'){onStatus('Landmark error: '+m.message);stop();}
+ };
+ worker.onerror=e=>{onStatus('Worker error: '+e.message);stop();};
+ worker.postMessage({type:'init',wasm:new URL('vision/wasm',base).href,models:new URL('vision/models/',base).href});
+ function stop(){active=false;clearTimeout(timer);worker.terminate();ctx.clearRect(0,0,canvas.width,canvas.height);}
+ return stop;
+}
+

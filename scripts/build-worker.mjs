@@ -1,0 +1,10 @@
+import {build} from 'esbuild';
+import {cp,mkdir,readFile,readdir,rm,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+await mkdir('public/vision/wasm',{recursive:true});
+await cp('node_modules/@mediapipe/tasks-vision/wasm','public/vision/wasm',{recursive:true});
+const digest=createHash('sha256').update(await readFile('landmark-worker.js')).update(await readFile('package-lock.json')).digest('hex').slice(0,12);
+const file='landmark-worker-'+digest+'.js';
+for(const old of await readdir('public'))if(/^landmark-worker-[a-f0-9]{12}\.js$/.test(old))await rm('public/'+old,{force:true});
+await build({entryPoints:['landmark-worker.js'],outfile:'public/'+file,bundle:true,format:'iife',platform:'browser',target:'es2022'});
+await writeFile('landmark-worker-url.js',"export const LANDMARK_WORKER_URL='"+file+"';\n");

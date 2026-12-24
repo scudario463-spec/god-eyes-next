@@ -2,3 +2,8 @@ node_modules/
 dist/
 *.log
 .env*
+public/vision/wasm/
+public/landmark-worker.bundle.js
+
+public/landmark-worker-*.js
+landmark-worker-url.js
